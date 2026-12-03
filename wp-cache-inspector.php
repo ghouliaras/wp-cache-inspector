@@ -2,14 +2,14 @@
 /**
  * Plugin Name: WP Cache Inspector
  * Description: Diagnose server/page/object/browser caching. Run HIT/MISS tests, see headers, toggle a dev no-cache mode, and purge common caches.
- * Version: 1.0.0
+ * Version: 1.0.1
  * Author: ghouliaras
  * Requires PHP: 7.4
  */
 
 if (!defined('ABSPATH')) exit;
 
-define('WPCI_VER', '1.0.0');
+define('WPCI_VER', '1.0.1');
 define('WPCI_FILE', __FILE__);
 define('WPCI_DIR', plugin_dir_path(__FILE__));
 define('WPCI_URL', plugin_dir_url(__FILE__));
@@ -61,6 +61,7 @@ add_action('send_headers', function () {
 add_action('admin_menu', function () {
     add_management_page('Cache Inspector', 'Cache Inspector', 'manage_options', 'wpci', ['WPCI_Admin', 'render']);
 });
+add_action('load-tools_page_wpci', ['WPCI_Admin', 'handle_dev_toggle']);
 
 // Simple helpers
 function wpci_is_litespeed_server() {
@@ -73,8 +74,8 @@ function wpci_is_litespeed_server() {
  */
 function wpci_purge_known_caches() {
     // LiteSpeed Cache plugin
-    if (class_exists('LiteSpeed_Cache_API')) {
-        try { LiteSpeed_Cache_API::purge_all(); } catch (\Throwable $e) {}
+    if (defined('LSCWP_V')) {
+        do_action('litespeed_purge_all');
     }
     // WP Rocket
     if (function_exists('rocket_clean_domain')) {

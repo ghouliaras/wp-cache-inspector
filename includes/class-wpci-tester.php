@@ -90,10 +90,10 @@ class WPCI_Tester {
         $requests = [];
 
         // 1) Home #1 (baseline)
-        $requests[] = $this->probe('Home #1 (baseline)', add_query_arg('wpci_probe', '1', $home));
+        $requests[] = $this->probe('Home #1 (baseline)', $home);
 
         // 2) Home #2 (check for HIT or AGE)
-        $requests[] = $this->probe('Home #2 (check HIT/AGE)', add_query_arg('wpci_probe', '1', $home));
+        $requests[] = $this->probe('Home #2 (check HIT/AGE)', $home);
 
         // 3) REST ping (must not be cached)
         $requests[] = $this->probe('REST /wpci/v1/ping', rest_url('wpci/v1/ping'));
@@ -101,7 +101,7 @@ class WPCI_Tester {
         // 4) Home with request header no-cache
         $requests[] = $this->probe(
             'Home (request Cache-Control: no-cache)',
-            add_query_arg('wpci_probe', '2', $home),
+            $home,
             ['headers' => ['Cache-Control' => 'no-cache']]
         );
 

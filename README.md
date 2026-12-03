@@ -5,7 +5,7 @@
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/version-1.0.0-2563EB?style=flat-square" alt="Version 1.0.0" />
+  <img src="https://img.shields.io/badge/version-1.0.1-2563EB?style=flat-square" alt="Version 1.0.1" />
   <img src="https://img.shields.io/badge/PHP-7.4%2B-1E293B?style=flat-square&logo=php&logoColor=white" alt="PHP 7.4+" />
   <img src="https://img.shields.io/badge/WordPress-plugin-1E293B?style=flat-square&logo=wordpress&logoColor=white" alt="WordPress plugin" />
   <img src="https://img.shields.io/badge/license-GPL--2.0-1E293B?style=flat-square" alt="License GPL-2.0" />
@@ -83,6 +83,8 @@ Then activate it from **Plugins**.
 | Purge button | Calls each supported plugin's own purge API only if that plugin is installed. |
 
 ## Changelog
+
+**1.0.1** — Developer no-cache toggle now sets its cookie; LiteSpeed Cache 3.0+ detected and purged; probes request the real homepage URL; Nginx FastCGI / proxy HITs counted; the `no-cache` verdict no longer reports "respected" when it could not be tested.
 
 **1.0.0** — Initial release.
 

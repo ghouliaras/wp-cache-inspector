@@ -3,22 +3,26 @@ if (!defined('ABSPATH')) exit;
 
 class WPCI_Admin {
 
+    // Runs on load-tools_page_wpci: cookies must be sent before the admin header prints.
+    public static function handle_dev_toggle() {
+        if (!isset($_GET['wpci_dev'])) return;
+        if (!current_user_can('manage_options')) return;
+        check_admin_referer('wpci_dev_toggle');
+
+        if ($_GET['wpci_dev'] === 'on') {
+            setcookie(WPCI_DEV_COOKIE, '1', time() + 15*60, COOKIEPATH ?: '/', COOKIE_DOMAIN ?: '', is_ssl(), true);
+        } elseif ($_GET['wpci_dev'] === 'off') {
+            setcookie(WPCI_DEV_COOKIE, '', time() - 3600, COOKIEPATH ?: '/', COOKIE_DOMAIN ?: '');
+        }
+
+        wp_safe_redirect(admin_url('tools.php?page=wpci'));
+        exit;
+    }
+
     public static function render() {
         if (!current_user_can('manage_options')) return;
 
         // Handle actions
-        if (isset($_GET['wpci_dev']) && check_admin_referer('wpci_dev_toggle')) {
-            if ($_GET['wpci_dev'] === 'on') {
-                setcookie(WPCI_DEV_COOKIE, '1', time() + 15*60, COOKIEPATH ?: '/', COOKIE_DOMAIN ?: '', is_ssl(), true);
-                $_COOKIE[WPCI_DEV_COOKIE] = '1';
-                add_settings_error('wpci', 'devon', 'Dev no-cache mode enabled for this browser (15 minutes).', 'updated');
-            } elseif ($_GET['wpci_dev'] === 'off') {
-                setcookie(WPCI_DEV_COOKIE, '', time() - 3600, COOKIEPATH ?: '/', COOKIE_DOMAIN ?: '');
-                unset($_COOKIE[WPCI_DEV_COOKIE]);
-                add_settings_error('wpci', 'devoff', 'Dev no-cache mode disabled for this browser.', 'updated');
-            }
-        }
-
         if (isset($_POST['wpci_purge']) && check_admin_referer('wpci_purge')) {
             wpci_purge_known_caches();
             add_settings_error('wpci', 'purged', 'Attempted to purge known caches.', 'updated');
@@ -137,12 +141,11 @@ class WPCI_Admin {
 
     private static function cache_plugins_detect() {
         return [
-            'LiteSpeed Cache (plugin or server)' => class_exists('LiteSpeed_Cache') || wpci_is_litespeed_server(),
+            'LiteSpeed Cache (plugin or server)' => defined('LSCWP_V') || wpci_is_litespeed_server(),
             'WP Rocket' => function_exists('get_rocket_option'),
             'W3 Total Cache' => defined('W3TC'),
             'WP Super Cache' => function_exists('wp_cache_clean_cache'),
             'Cloudflare (headers)' => isset($_SERVER['HTTP_CF_RAY']) || (isset($_SERVER['SERVER']) && stripos((string)$_SERVER['SERVER'], 'cloudflare') !== false),
-            'Varnish/Nginx FastCGI (headers)' => false, // Determined in probes
             'Redis Object Cache (likely)' => class_exists('Redis') || defined('WP_REDIS_DISABLED'),
         ];
     }
@@ -186,6 +189,13 @@ class WPCI_Admin {
         <?php
     }
 
+    private static function is_hit(array $h) {
+        foreach (['x-litespeed-cache', 'cf-cache-status', 'x-cache', 'x-fastcgi-cache', 'x-cache-status', 'x-proxy-cache'] as $k) {
+            if (isset($h[$k]) && stripos($h[$k], 'hit') !== false) return true;
+        }
+        return !empty($h['age']) && (int)$h['age'] > 0;
+    }
+
     private static function build_verdicts($suite) {
         $v = [];
         if (is_wp_error($suite)) return ['Could not run probes. Loopback HTTP may be blocked.'];
@@ -208,10 +218,7 @@ class WPCI_Admin {
         else $v[] = 'No obvious server/CDN cache detected from headers.';
 
         // Page cache active?
-        $hit = (isset($h1['x-litespeed-cache']) && stripos($h1['x-litespeed-cache'],'hit')!==false)
-            || (isset($h1['cf-cache-status']) && stripos($h1['cf-cache-status'],'HIT')!==false)
-            || (isset($h1['x-cache']) && stripos($h1['x-cache'],'hit')!==false)
-            || (!empty($h1['age']) && (int)$h1['age'] > 0);
+        $hit = self::is_hit($h1);
 
         if ($hit) $v[] = 'Page cache: likely ACTIVE (saw HIT/AGE>0 on second request).';
         else $v[] = 'Page cache: no HIT observed (could be MISS/BYPASS due to login or cache disabled).';
@@ -226,11 +233,11 @@ class WPCI_Admin {
 
         // Request header no-cache respected?
         $nh = $nocache['headers'] ?? [];
-        $nocache_respected = (isset($nh['cf-cache-status']) && stripos($nh['cf-cache-status'], 'BYPASS') !== false)
-                          || (isset($nh['x-litespeed-cache']) && stripos($nh['x-litespeed-cache'],'miss')!==false)
-                          || (isset($nh['cache-control']) && stripos($nh['cache-control'],'no-cache')!==false)
-                          || (empty($nh['age']) || (int)$nh['age']===0);
-        $v[] = $nocache_respected ? 'Request "Cache-Control: no-cache" seems respected.' : 'Request "Cache-Control: no-cache" may be ignored by server/CDN.';
+        if (!$nh || !$hit) {
+            $v[] = 'Request "Cache-Control: no-cache": could not test (no cached response to compare).';
+        } else {
+            $v[] = !self::is_hit($nh) ? 'Request "Cache-Control: no-cache" seems respected.' : 'Request "Cache-Control: no-cache" may be ignored by server/CDN.';
+        }
 
         return $v;
     }
